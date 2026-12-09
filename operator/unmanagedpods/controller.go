@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cilium/hive/cell"
+	policyv1 "k8s.io/api/policy/v1"
 	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -268,7 +269,10 @@ func (c *unmanagedPodsController) restartUnmanagedPod(ctx context.Context, candi
 		logfields.TimeSincePodStarted, candidate.age,
 		logfields.K8sPodName, candidate.id,
 	)
-	if err := c.clientset.CoreV1().Pods(candidate.pod.Namespace).Delete(ctx, candidate.pod.Name, metav1.DeleteOptions{}); err != nil {
+	if err := c.clientset.CoreV1().Pods(candidate.pod.Namespace).EvictV1(ctx, &policyv1.Eviction{
+		Name:          candidate.pod.Name,
+		DeleteOptions: &metav1.DeleteOptions{},
+	}); err != nil {
 		// Do not emit a warning if the pod has already been deleted (TOCTOU race)
 		if !k8sErrors.IsNotFound(err) {
 			c.logger.WarnContext(ctx,
